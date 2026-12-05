@@ -1,6 +1,8 @@
 const endpoint = '/api/gift'
+const MAX_PHOTOS = 8
 const MAX_PHOTO_CHARS = 900 * 1024
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024
+const PHOTO_BUDGET_CHARS = 420 * 1024
 
 async function loadBitmap(file) {
   if (typeof createImageBitmap === 'function') {
@@ -17,32 +19,41 @@ async function loadBitmap(file) {
   }
 }
 
-export async function compressPhoto(file, max = 1440, quality = .82) {
+export async function compressPhoto(file) {
   const source = await loadBitmap(file)
   const width = source.width || source.naturalWidth
   const height = source.height || source.naturalHeight
-  const ratio = Math.min(1, max / Math.max(width, height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(width * ratio))
-  canvas.height = Math.max(1, Math.round(height * ratio))
-  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height)
+  const passes = [
+    { max: 1080, quality: .72 },
+    { max: 760, quality: .6 },
+    { max: 560, quality: .52 },
+  ]
+  let data = ''
+  for (const pass of passes) {
+    const ratio = Math.min(1, pass.max / Math.max(width, height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(width * ratio))
+    canvas.height = Math.max(1, Math.round(height * ratio))
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height)
+    data = canvas.toDataURL('image/webp', pass.quality)
+    if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/jpeg', pass.quality)
+    if (data.length <= PHOTO_BUDGET_CHARS) break
+  }
   source.close?.()
-  let data = canvas.toDataURL('image/webp', quality)
-  if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/jpeg', quality)
   return data
 }
 
 export async function createShareLink({ name, message, removed, photos, audioFile, onProgress, onAudioProgress }) {
   if (location.protocol === 'file:') throw new Error('unavailable')
   if (audioFile && audioFile.size > MAX_AUDIO_BYTES) throw new Error('audio-too-large')
+  const selected = photos.filter(item => item.blob).slice(0, MAX_PHOTOS)
   const payloadPhotos = []
-  for (let index = 0; index < photos.length; index++) {
-    const item = photos[index]
-    if (!item.blob) continue
+  for (let index = 0; index < selected.length; index++) {
+    const item = selected[index]
     const data = await compressPhoto(item.blob)
     if (data.length > MAX_PHOTO_CHARS) throw new Error('photo-too-large')
     payloadPhotos.push({ name: item.name, data })
-    onProgress?.(index + 1, photos.length)
+    onProgress?.(index + 1, selected.length)
   }
 
   const body = JSON.stringify({
