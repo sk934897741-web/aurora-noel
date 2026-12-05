@@ -1,6 +1,5 @@
 import { getStore } from '@netlify/blobs'
 
-const MAX_PHOTOS = 8
 const MAX_PHOTO_CHARS = 900 * 1024
 const MAX_BODY_CHARS = 5 * 1024 * 1024
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024
@@ -77,7 +76,7 @@ export default async (request) => {
   const removed = Array.isArray(data?.removed)
     ? data.removed.filter(item => typeof item === 'string' && item.length < 40).slice(0, 16)
     : []
-  const photos = Array.isArray(data?.photos) ? data.photos.slice(0, MAX_PHOTOS) : []
+  const photos = Array.isArray(data?.photos) ? data.photos : []
   const validPhoto = photo => typeof photo?.data === 'string'
     && /^data:image\/(webp|jpeg|png);base64,/.test(photo.data)
     && photo.data.length <= MAX_PHOTO_CHARS
