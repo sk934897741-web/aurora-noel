@@ -111,10 +111,20 @@ export async function createShareLink({ name, message, removed, photos, audioFil
   return { id: result.id, hasAudio, url: `${location.origin}${location.pathname}?gift=${result.id}` }
 }
 
+async function fetchWithTimeout(url, ms = 20000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  try {
+    return await fetch(url, { signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function fetchWithRetry(url, attempts = 3) {
   let response
   for (let index = 0; index < attempts; index++) {
-    response = await fetch(url)
+    response = await fetchWithTimeout(url)
     if (response.status !== 404 || index === attempts - 1) return response
     await new Promise(resolve => setTimeout(resolve, 1500))
   }
@@ -136,6 +146,13 @@ export async function loadGift(id) {
   if (response.status === 410) throw new Error('expired')
   if (!response.ok) throw new Error(result.error || 'failed')
   return result
+}
+
+export async function loadGiftImage(id, key) {
+  if (location.protocol === 'file:') throw new Error('unavailable')
+  const response = await fetchWithTimeout(`${endpoint}?id=${encodeURIComponent(id)}&image=${encodeURIComponent(key)}`)
+  if (!response.ok) throw new Error('image-failed')
+  return URL.createObjectURL(await response.blob())
 }
 
 export async function loadGiftAudio(id) {

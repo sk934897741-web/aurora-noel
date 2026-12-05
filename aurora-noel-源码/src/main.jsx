@@ -9,7 +9,7 @@ import { dateCountdown, defaultPhotos, localRead, localWrite, photoStorage } fro
 import { defaultTrack, useSound } from './sound'
 import { HandController } from './hand'
 import { Intro } from './intro'
-import { createShareLink, loadGift, loadGiftAudio } from './share'
+import { createShareLink, loadGift, loadGiftAudio, loadGiftImage } from './share'
 import './styles.css'
 
 const lite=new URLSearchParams(location.search).has('lite')
@@ -307,15 +307,20 @@ function App() {
     if(!id)return
     let cancelled=false
     setGiftState('loading')
-    loadGift(id).then(data=>{
-      if(cancelled)return
+    loadGift(id).then(async data=>{
+      const rawPhotos=Array.isArray(data.photos)?data.photos:[]
+      const photos=await Promise.all(rawPhotos.map(async (photo,index)=>{
+        let url=''
+        try{ url=await loadGiftImage(id,photo.key) }catch{ url='' }
+        if(url)photoUrls.current.add(url)
+        return {id:'gift-'+index,name:photo.name||'照片',url,gift:true}
+      }))
+      if(cancelled){ photos.forEach(p=>{if(p.url)URL.revokeObjectURL(p.url)}); return }
       setGift({
         name:data.name||'',
         message:data.message||'愿今夜的星光，落在你身旁。',
         removed:Array.isArray(data.removed)?data.removed:[],
-        photos:(data.photos||[]).map((photo,index)=>({
-          id:'gift-'+index,name:photo.name||'照片',url:photo.data,gift:true,
-        })),
+        photos,
       })
       setGiftState('ready')
       if(data.hasAudio) {
