@@ -1,7 +1,7 @@
 const endpoint = '/api/gift'
 const MAX_PHOTO_CHARS = 900 * 1024
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024
-const PHOTO_BUDGET_CHARS = 420 * 1024
+const PHOTO_BUDGET_CHARS = 24 * 1024
 const BODY_BUDGET_CHARS = 5 * 1024 * 1024
 const BODY_RESERVE_CHARS = 24 * 1024
 
@@ -25,9 +25,9 @@ export async function compressPhoto(file) {
   const width = source.width || source.naturalWidth
   const height = source.height || source.naturalHeight
   const passes = [
-    { max: 1080, quality: .72 },
-    { max: 760, quality: .6 },
-    { max: 560, quality: .52 },
+    { max: 720, quality: .66 },
+    { max: 560, quality: .56 },
+    { max: 440, quality: .46 },
   ]
   let data = ''
   for (const pass of passes) {
@@ -157,7 +157,16 @@ export async function loadGiftImage(id, key) {
 
 export async function loadGiftAudio(id) {
   if (location.protocol === 'file:') throw new Error('unavailable')
-  const response = await fetchWithRetry(`${endpoint}?id=${encodeURIComponent(id)}&audio=1`)
-  if (!response.ok) throw new Error('audio-failed')
-  return response.blob()
+  let last
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetchWithTimeout(`${endpoint}?id=${encodeURIComponent(id)}&audio=1`)
+      if (response.ok) return response.blob()
+      last = new Error('audio-failed')
+    } catch (error) {
+      last = error
+    }
+    await new Promise(resolve => setTimeout(resolve, 1200))
+  }
+  throw last || new Error('audio-failed')
 }
