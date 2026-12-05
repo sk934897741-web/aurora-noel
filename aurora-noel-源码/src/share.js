@@ -1,8 +1,9 @@
 const endpoint = '/api/gift'
-const MAX_PHOTOS = 8
 const MAX_PHOTO_CHARS = 900 * 1024
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024
 const PHOTO_BUDGET_CHARS = 420 * 1024
+const BODY_BUDGET_CHARS = 5 * 1024 * 1024
+const BODY_RESERVE_CHARS = 24 * 1024
 
 async function loadBitmap(file) {
   if (typeof createImageBitmap === 'function') {
@@ -46,14 +47,18 @@ export async function compressPhoto(file) {
 export async function createShareLink({ name, message, removed, photos, audioFile, onProgress, onAudioProgress }) {
   if (location.protocol === 'file:') throw new Error('unavailable')
   if (audioFile && audioFile.size > MAX_AUDIO_BYTES) throw new Error('audio-too-large')
-  const selected = photos.filter(item => item.blob).slice(0, MAX_PHOTOS)
+  const candidates = photos.filter(item => item.blob)
   const payloadPhotos = []
-  for (let index = 0; index < selected.length; index++) {
-    const item = selected[index]
+  let bodyChars = BODY_RESERVE_CHARS
+  for (let index = 0; index < candidates.length; index++) {
+    const item = candidates[index]
     const data = await compressPhoto(item.blob)
     if (data.length > MAX_PHOTO_CHARS) throw new Error('photo-too-large')
+    const addChars = data.length + String(item.name || 'photo').length + 40
+    if (bodyChars + addChars > BODY_BUDGET_CHARS) break
+    bodyChars += addChars
     payloadPhotos.push({ name: item.name, data })
-    onProgress?.(index + 1, selected.length)
+    onProgress?.(index + 1, candidates.length)
   }
 
   const body = JSON.stringify({
@@ -64,7 +69,7 @@ export async function createShareLink({ name, message, removed, photos, audioFil
     audioName: audioFile?.name || '',
     hasAudio: Boolean(audioFile),
   })
-  if (body.length > 5 * 1024 * 1024) throw new Error('too-large')
+  if (body.length > BODY_BUDGET_CHARS) throw new Error('too-large')
 
   let response
   try {
